@@ -1,0 +1,3 @@
+产物不满意：
+1. 上传直接 500：把一个 3 秒单声道 wav 拖进上传区，前端 fetch('/api/upload') 返 TypeError 500，后台 Python 端 _compute_waveform 里 audio.get_array_of_samples() 拿到的是 array.array（不是 numpy），但代码直接调 .reshape((-1, channels)) 和 max(abs(chunk))——array.array 没有 reshape，abs() 也不支持，结果每个文件上传都崩，根本走不到波形渲染，后面剪辑/降噪/导出全卡在"没文件可处理"上。
+2. 批处理面板描述和实现对不上：BatchPanel 空状态文案写"在处理面板中点击'添加到队列'可批量处理多个文件"，但 ProcessPanel.vue 里根本没有"添加到队列"按钮，useAudioStore.ts 也没暴露 addOperationToBatch 这种方法，整个批量处理队列功能就是个展示壳子，用户根本进不去流程。

@@ -1,6 +1,7 @@
 import os
 import uuid
 import shutil
+import numpy as np
 
 from flask import Flask, request, jsonify, send_file, Response
 from flask_cors import CORS
@@ -93,28 +94,47 @@ def _push_undo(file_id: str):
 
 
 def _compute_waveform(audio: AudioSegment, num_points: int = 2000) -> list:
-    samples = audio.get_array_of_samples()
+    samples = np.array(audio.get_array_of_samples(), dtype=np.float64)
     channels = audio.channels
+
     if channels > 1:
         samples = samples.reshape((-1, channels))
-        samples = samples.max(axis=1)
+        samples = np.max(np.abs(samples), axis=1)
+    else:
+        samples = np.abs(samples)
 
     total = len(samples)
     if total == 0:
         return []
+
+    max_val = np.max(samples)
+    if max_val > 0:
+        samples = samples / max_val
 
     step = max(1, total // num_points)
     peaks = []
     for i in range(0, total, step):
         chunk = samples[i : i + step]
         if len(chunk) > 0:
-            peaks.append(int(max(abs(chunk))))
+            peak = float(np.max(chunk))
+            if peak > 1.0:
+                peak = 1.0
+            peaks.append(peak)
     return peaks
 
 
 def _stream_file(path: str) -> Response:
     file_size = os.path.getsize(path)
     range_header = request.headers.get("Range", None)
+
+    ext = os.path.splitext(path)[1].lower()
+    mime_map = {
+        ".wav": "audio/wav",
+        ".mp3": "audio/mpeg",
+        ".m4a": "audio/mp4",
+        ".flac": "audio/flac",
+    }
+    mime_type = mime_map.get(ext, "audio/mpeg")
 
     if range_header:
         range_match = range_header.replace("bytes=", "").split("-")
@@ -139,7 +159,7 @@ def _stream_file(path: str) -> Response:
         resp = Response(
             generate(),
             status=206,
-            mimetype="audio/mpeg",
+            mimetype=mime_type,
             direct_passthrough=True,
         )
         resp.headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
@@ -147,7 +167,7 @@ def _stream_file(path: str) -> Response:
         resp.headers["Content-Length"] = str(length)
         return resp
     else:
-        return send_file(path, as_attachment=False)
+        return send_file(path, as_attachment=False, mimetype=mime_type)
 
 
 def create_app() -> Flask:
@@ -156,6 +176,12 @@ def create_app() -> Flask:
     cors_origins = os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",")
     CORS(app, origins=cors_origins, supports_credentials=True)
     _ensure_dirs()
+
+    @app.errorhandler(Exception)
+    def handle_exception(e):
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": f"{type(e).__name__}: {str(e)}"}), 500
 
     @app.route("/api/upload", methods=["POST"])
     def upload():
@@ -171,6 +197,8 @@ def create_app() -> Flask:
         file_id = str(uuid.uuid4())
         ext = f.filename.rsplit(".", 1)[1].lower()
         original_name = secure_filename(f.filename)
+        if not original_name:
+            original_name = f"upload.{ext}"
 
         fdir = _get_file_dir(file_id)
         os.makedirs(fdir, exist_ok=True)
@@ -178,19 +206,18 @@ def create_app() -> Flask:
         original_path = os.path.join(fdir, f"original.{ext}")
         current_path = os.path.join(fdir, f"current.{ext}")
 
-        f.save(original_path)
-        shutil.copy2(original_path, current_path)
-
         try:
+            f.save(original_path)
+            shutil.copy2(original_path, current_path)
+
             audio = AudioSegment.from_file(current_path)
+            duration = len(audio) / 1000.0
+            channels = audio.channels
+            sample_rate = audio.frame_rate
+            waveform = _compute_waveform(audio)
         except Exception as e:
             shutil.rmtree(fdir, ignore_errors=True)
-            return jsonify({"error": f"Cannot read audio file: {str(e)}"}), 400
-
-        duration = len(audio) / 1000.0
-        channels = audio.channels
-        sample_rate = audio.frame_rate
-        waveform = _compute_waveform(audio)
+            return jsonify({"error": f"Cannot process audio file: {type(e).__name__}: {str(e)}"}), 400
 
         file_registry[file_id] = {
             "id": file_id,

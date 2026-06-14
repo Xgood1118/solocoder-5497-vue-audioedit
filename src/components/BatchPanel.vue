@@ -19,7 +19,35 @@
         </div>
 
         <div class="flex-1 overflow-y-auto p-3 space-y-2">
-          <div v-if="store.state.batchTasks.length === 0" class="flex flex-col items-center justify-center h-full">
+          <div v-if="store.state.pendingBatchOps.length > 0" class="space-y-2 mb-3">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] text-brand-accent font-sans">待执行操作 ({{ store.state.pendingBatchOps.length }})</span>
+              <div class="flex gap-1">
+                <button
+                  class="text-[9px] px-2 py-0.5 rounded bg-brand-accent/20 text-brand-accent hover:bg-brand-accent/30 font-sans"
+                  :disabled="store.state.isLoading"
+                  @click="runPending"
+                >
+                  执行全部
+                </button>
+                <button
+                  class="text-[9px] px-2 py-0.5 rounded bg-white/5 text-white/40 hover:text-white/70 font-sans"
+                  @click="store.clearPendingBatchOps()"
+                >
+                  清空
+                </button>
+              </div>
+            </div>
+            <div
+              v-for="(op, idx) in store.state.pendingBatchOps"
+              :key="idx"
+              class="text-[10px] text-white/50 font-mono rounded px-2 py-1 bg-brand-bg/30"
+            >
+              {{ op.type }} → {{ (op.params as any)?.operation || '-' }}
+            </div>
+          </div>
+
+          <div v-if="store.state.batchTasks.length === 0 && store.state.pendingBatchOps.length === 0" class="flex flex-col items-center justify-center h-full">
             <ListTodo :size="32" class="text-brand-muted/30 mb-2" />
             <p class="text-xs text-white/30 font-sans">暂无批处理任务</p>
             <p class="text-[10px] text-white/20 font-sans mt-1 text-center">
@@ -138,6 +166,10 @@ function clearCompleted() {
     .filter(t => t.status === 'completed' || t.status === 'completed_with_errors' || t.status === 'failed')
     .map(t => t.id)
   toRemove.forEach(id => store.removeBatchTask(id))
+}
+
+async function runPending() {
+  await store.runPendingBatch()
 }
 
 async function pollTasks() {

@@ -47,7 +47,9 @@ const state = reactive({
   selection: null as Selection | null,
   canUndo: false,
   canRedo: false,
+  isLoading: false,
   batchTasks: [] as BatchTask[],
+  pendingBatchOps: [] as Array<{ type: string; file_id: string; params: Record<string, unknown> }>,
   activeTool: 'select' as EditTool,
   volumeDb: 0,
   isPlaying: false,
@@ -59,14 +61,12 @@ const state = reactive({
   showTimeline: true,
 })
 
-const isLoading = ref(false)
-
 function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).substring(2, 8)
 }
 
 async function uploadFile(file: File): Promise<AudioFile> {
-  isLoading.value = true
+  state.isLoading = true
   try {
     const formData = new FormData()
     formData.append('file', file)
@@ -94,12 +94,12 @@ async function uploadFile(file: File): Promise<AudioFile> {
     addTrack(audioFile.id)
     return audioFile
   } finally {
-    isLoading.value = false
+    state.isLoading = false
   }
 }
 
 async function editAudio(fileId: string, operation: string, params: Record<string, unknown>): Promise<void> {
-  isLoading.value = true
+  state.isLoading = true
   try {
     const res = await fetch('/api/edit', {
       method: 'POST',
@@ -118,12 +118,12 @@ async function editAudio(fileId: string, operation: string, params: Record<strin
     state.canUndo = true
     state.canRedo = false
   } finally {
-    isLoading.value = false
+    state.isLoading = false
   }
 }
 
 async function processAudio(fileId: string, processType: string, params: Record<string, unknown>): Promise<any> {
-  isLoading.value = true
+  state.isLoading = true
   try {
     const res = await fetch('/api/process', {
       method: 'POST',
@@ -143,12 +143,12 @@ async function processAudio(fileId: string, processType: string, params: Record<
     }
     return data
   } finally {
-    isLoading.value = false
+    state.isLoading = false
   }
 }
 
 async function mixTracks(tracks: Array<{ file_id: string; start_ms?: number; volume?: number; muted?: boolean }>): Promise<string> {
-  isLoading.value = true
+  state.isLoading = true
   try {
     const res = await fetch('/api/mix', {
       method: 'POST',
@@ -179,7 +179,7 @@ async function mixTracks(tracks: Array<{ file_id: string; start_ms?: number; vol
     addTrack(mixedId)
     return mixedId
   } finally {
-    isLoading.value = false
+    state.isLoading = false
   }
 }
 
@@ -189,7 +189,7 @@ async function exportAudio(fileId: string, options: {
   sampleRate?: number
   channels?: number
 }): Promise<string> {
-  isLoading.value = true
+  state.isLoading = true
   try {
     const res = await fetch('/api/export', {
       method: 'POST',
@@ -209,7 +209,7 @@ async function exportAudio(fileId: string, options: {
     const data = await res.json()
     return data.export_id
   } finally {
-    isLoading.value = false
+    state.isLoading = false
   }
 }
 
@@ -224,7 +224,7 @@ function downloadExport(exportId: string, filename?: string): void {
 
 async function undo(fileId: string): Promise<void> {
   if (!fileId) return
-  isLoading.value = true
+  state.isLoading = true
   try {
     const res = await fetch(`/api/undo/${fileId}`, { method: 'POST' })
     if (!res.ok) {
@@ -239,13 +239,13 @@ async function undo(fileId: string): Promise<void> {
     state.canRedo = true
     state.canUndo = data.can_undo !== false
   } finally {
-    isLoading.value = false
+    state.isLoading = false
   }
 }
 
 async function redo(fileId: string): Promise<void> {
   if (!fileId) return
-  isLoading.value = true
+  state.isLoading = true
   try {
     const res = await fetch(`/api/redo/${fileId}`, { method: 'POST' })
     if (!res.ok) {
@@ -260,7 +260,7 @@ async function redo(fileId: string): Promise<void> {
     state.canUndo = true
     state.canRedo = data.can_redo !== false
   } finally {
-    isLoading.value = false
+    state.isLoading = false
   }
 }
 
@@ -320,7 +320,7 @@ function setZoomLevel(level: number): void {
 }
 
 async function startBatchTask(operations: Array<{ type: string; file_id: string; params: Record<string, unknown> }>, name?: string): Promise<string> {
-  isLoading.value = true
+  state.isLoading = true
   try {
     const res = await fetch('/api/batch', {
       method: 'POST',
@@ -343,7 +343,7 @@ async function startBatchTask(operations: Array<{ type: string; file_id: string;
     state.batchTasks.unshift(task)
     return data.task_id
   } finally {
-    isLoading.value = false
+    state.isLoading = false
   }
 }
 
@@ -390,10 +390,24 @@ function refreshWaveform(fileId: string): void {
   }
 }
 
+function addPendingBatchOp(op: { type: string; file_id: string; params: Record<string, unknown> }): void {
+  state.pendingBatchOps.push(op)
+}
+
+function clearPendingBatchOps(): void {
+  state.pendingBatchOps.splice(0, state.pendingBatchOps.length)
+}
+
+async function runPendingBatch(): Promise<string | null> {
+  if (state.pendingBatchOps.length === 0) return null
+  const ops = [...state.pendingBatchOps]
+  state.pendingBatchOps.splice(0, state.pendingBatchOps.length)
+  return startBatchTask(ops)
+}
+
 export function useAudioStore() {
   return {
     state,
-    isLoading,
     uploadFile,
     editAudio,
     processAudio,
@@ -418,5 +432,8 @@ export function useAudioStore() {
     removeBatchTask,
     setActiveFileId,
     refreshWaveform,
+    addPendingBatchOp,
+    clearPendingBatchOps,
+    runPendingBatch,
   }
 }

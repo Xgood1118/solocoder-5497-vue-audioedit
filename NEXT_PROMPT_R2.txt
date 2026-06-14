@@ -1,0 +1,1 @@
+混音、导出和剪辑接口还有几处直接 500。/api/mix 两个不同长度 wav 一并轨就报 inhomogeneous shape 崩，根本用不了——只有全静音短路数组才返回 200，多轨混音直接废。/api/export mp3/wav/m4a/flac 全返 ffmpeg 找不到的错（WinError 2），用户剪完导不出来等于白干。另外 /api/edit insert 不传 clip_audio 直接 KeyError 崩，前端没兜底，第三方接也会踩坑。检查修复一下。

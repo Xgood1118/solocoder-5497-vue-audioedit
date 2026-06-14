@@ -11,7 +11,7 @@
       <Upload :size="48" class="text-brand-accent animate-bounce" />
       <p class="text-brand-accent text-sm font-sans">释放文件以上传</p>
     </div>
-    <div v-else-if="store.isLoading" class="flex flex-col items-center gap-3">
+    <div v-else-if="store.state.isLoading" class="flex flex-col items-center gap-3">
       <Loader2 :size="36" class="text-brand-accent animate-spin" />
       <p class="text-white/60 text-sm font-sans">正在上传...</p>
     </div>

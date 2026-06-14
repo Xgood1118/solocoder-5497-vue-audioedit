@@ -94,13 +94,23 @@
             </div>
           </template>
 
-          <button
-            class="w-full rounded-md py-1.5 text-xs bg-brand-accent/20 text-brand-accent hover:bg-brand-accent/30 transition-colors font-sans disabled:opacity-30"
-            :disabled="!store.state.activeFileId || store.isLoading.value"
-            @click="applySection(section.id)"
-          >
-            {{ store.isLoading.value ? '处理中...' : '应用' }}
-          </button>
+          <div class="flex gap-2">
+            <button
+              class="flex-1 rounded-md py-1.5 text-xs bg-brand-accent/20 text-brand-accent hover:bg-brand-accent/30 transition-colors font-sans disabled:opacity-30"
+              :disabled="!store.state.activeFileId || store.state.isLoading"
+              @click="applySection(section.id)"
+            >
+              {{ store.state.isLoading ? '处理中...' : '应用' }}
+            </button>
+            <button
+              class="flex-1 rounded-md py-1.5 text-xs bg-brand-muted/30 text-white/70 hover:bg-brand-muted/50 hover:text-white transition-colors font-sans disabled:opacity-30 border border-brand-muted/30"
+              :disabled="!store.state.activeFileId || store.state.isLoading"
+              @click="addToQueue(section.id)"
+              title="添加到批处理队列"
+            >
+              + 队列
+            </button>
+          </div>
         </div>
       </section>
     </div>
@@ -146,9 +156,7 @@ const sections = reactive([
   { id: 'lufs', label: 'LUFS 响度标准化', open: false },
 ])
 
-async function applySection(sectionId: string) {
-  if (!store.state.activeFileId) return
-  const fileId = store.state.activeFileId
+function buildOpParams(sectionId: string): { operation: string; params: Record<string, unknown> } {
   let operation = sectionId
   let params: Record<string, unknown> = {}
 
@@ -185,6 +193,14 @@ async function applySection(sectionId: string) {
       break
   }
 
+  return { operation, params }
+}
+
+async function applySection(sectionId: string) {
+  if (!store.state.activeFileId) return
+  const fileId = store.state.activeFileId
+  const { operation, params } = buildOpParams(sectionId)
+
   const result = await store.processAudio(fileId, operation, params)
   
   if (sectionId === 'silence' && result?.segments) {
@@ -192,5 +208,18 @@ async function applySection(sectionId: string) {
   } else {
     emit('processed')
   }
+}
+
+function addToQueue(sectionId: string) {
+  if (!store.state.activeFileId) return
+  const fileId = store.state.activeFileId
+  const { operation, params } = buildOpParams(sectionId)
+
+  store.addPendingBatchOp({
+    type: 'process',
+    file_id: fileId,
+    params: { operation, params },
+  })
+  store.state.showBatchPanel = true
 }
 </script>
