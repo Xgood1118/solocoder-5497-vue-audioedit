@@ -1,0 +1,5 @@
+给主播用的轻量级 Web 音频剪辑工具,录完直接在网页里拖一拖就能剪错处、降噪、转码,不用开 Audition。
+
+需求:支持 wav/mp3/m4a/flac 拖拽上传,wavesurfer.js 渲染波形(支持缩放、多通道、峰值标记);剪辑操作(区间删除/整段静音/单点删除插入/区间复制粘贴移动/淡入淡出/分贝调节 ±20dB),无限 undo/redo;音频处理(谱减法降噪/静音检测自动分割/EQ 三段/动态压缩/LUFS 标准化);多轨混音(多文件时间轴并排,音量/静音/独奏/删除,导出按时间线叠加);导出(mp3/wav/flac/m4a,128/192/320kbps,44.1/48kHz,单声道/立体声);批量处理队列异步执行。
+
+技术栈:Vue 3 + Vite + wavesurfer.js 前端;Python + Flask + pydub + noisereduce + ffmpeg-python 后端;端口走环境变量;纯信号处理不引 ML。
